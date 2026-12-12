@@ -42,6 +42,12 @@ async def test_successful_connection(origin_domain):
 
 
 @pytest.mark.asyncio
+async def test_default_listeners_share_advertised_port():
+    async with ColabWebSocketServer() as server:
+        assert {sock.getsockname()[1] for sock in server._server.sockets} == {server.port}
+
+
+@pytest.mark.asyncio
 async def test_unauthorized_origin_rejected():
     async with ColabWebSocketServer() as server:
         with pytest.raises(websockets.exceptions.InvalidStatus):

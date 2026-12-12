@@ -39,7 +39,9 @@ class ColabWebSocketServer:
     from a Google Colab session (colab.google.com).
     """
 
-    def __init__(self, host="localhost"):
+    # With port=0, localhost can bind separate IPv4 and IPv6 ports, but
+    # the browser receives only one port. Use a single loopback address.
+    def __init__(self, host="127.0.0.1"):
         self.host = host
         self.port = 0
         self.connection_lock = asyncio.Lock()
