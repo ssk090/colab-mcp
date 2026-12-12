@@ -146,6 +146,49 @@ class TestColabProxyMiddleware:
 
 class TestCheckSessionProxyToolFn:
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("origin", [session.COLAB, session.COLAB_ALT_DOMAIN])
+    async def test_open_drive_notebook(self, origin, mock_webbrowser):
+        ctx = Mock()
+        ctx.get_state.side_effect = {
+            session.FE_CONNECTED_KEY: False,
+            session.PROXY_TOKEN_KEY: "fresh",
+            session.PROXY_PORT_KEY: 1234,
+        }.__getitem__
+        url = f"{origin}/drive/Ab_1-x?usp=sharing#mcpProxyToken=old&scrollTo=abc"
+        assert await session.check_session_proxy_tool_fn(ctx, notebook_url=url) is False
+        mock_webbrowser.assert_called_once_with(
+            f"{session.COLAB}/drive/Ab_1-x#mcpProxyToken=fresh&mcpProxyPort=1234"
+        )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "",
+            "http://colab.google.com/drive/id",
+            "https://colab.google.com.example.org/drive/id",
+            "https://colab.google.com@example.org/drive/id",
+            "https://colab.google.com/drive/../other",
+            "https://colab.google.com/drive/",
+            "file:///tmp/notebook.ipynb",
+        ],
+    )
+    async def test_invalid_url_does_not_open_browser(self, url, mock_webbrowser):
+        ctx = Mock()
+        ctx.get_state.return_value = False
+        with pytest.raises(ValueError, match="HTTPS Colab"):
+            await session.check_session_proxy_tool_fn(ctx, notebook_url=url)
+        mock_webbrowser.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_no_silent_switch_when_connected(self, mock_webbrowser):
+        ctx = Mock()
+        ctx.get_state.return_value = True
+        with pytest.raises(ValueError, match="Disconnect"):
+            await session.check_session_proxy_tool_fn(ctx, notebook_url=f"{session.COLAB}/drive/id")
+        mock_webbrowser.assert_not_called()
+
+    @pytest.mark.asyncio
     async def test_connected(self):
         ctx = Mock()
         ctx.get_state.side_effect = (

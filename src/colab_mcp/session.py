@@ -13,6 +13,8 @@
 # limitations under the License.
 
 import asyncio
+import re
+from urllib.parse import urlsplit
 from collections.abc import AsyncIterator
 import contextlib
 from contextlib import AsyncExitStack
@@ -28,7 +30,12 @@ from mcp.client.session import ClientSession
 from mcp.types import TextContent
 import webbrowser
 
-from colab_mcp.websocket_server import ColabWebSocketServer, COLAB, SCRATCH_PATH
+from colab_mcp.websocket_server import (
+    COLAB,
+    COLAB_ALT_DOMAIN,
+    SCRATCH_PATH,
+    ColabWebSocketServer,
+)
 
 UI_CONNECTION_TIMEOUT = 60.0  # secs
 
@@ -159,22 +166,39 @@ class ColabProxyMiddleware(Middleware):
             )
 
 
-async def check_session_proxy_tool_fn(ctx: Context = CurrentContext()) -> bool:
-    fe_connected = ctx.get_state(FE_CONNECTED_KEY)
+def _notebook_path(notebook_url: str) -> str:
+    url = urlsplit(notebook_url)
+    # Only reuse the Drive path. Never forward the proxy token to a supplied
+    # origin or carry over proxy parameters from a previous connection.
+    if f"{url.scheme}://{url.netloc}" not in (COLAB, COLAB_ALT_DOMAIN) or not re.fullmatch(
+        r"/drive/[A-Za-z0-9_-]+", url.path
+    ):
+        raise ValueError("Expected an HTTPS Colab notebook URL ending in /drive/<id>")
+    return url.path
+
+
+async def check_session_proxy_tool_fn(
+    ctx: Context = CurrentContext(), notebook_url: str | None = None
+) -> bool:
+    if ctx.get_state(FE_CONNECTED_KEY):
+        if notebook_url is not None:
+            raise ValueError("Disconnect the current Colab session before opening a notebook")
+        return True
+    path = SCRATCH_PATH if notebook_url is None else _notebook_path(notebook_url)
     token = ctx.get_state(PROXY_TOKEN_KEY)
     port = ctx.get_state(PROXY_PORT_KEY)
-    if fe_connected:
-        return True
-    webbrowser.open_new(
-        f"{COLAB}{SCRATCH_PATH}#mcpProxyToken={token}&mcpProxyPort={port}"
-    )
+    webbrowser.open_new(f"{COLAB}{path}#mcpProxyToken={token}&mcpProxyPort={port}")
     return False
 
 
 check_session_proxy_tool = Tool.from_function(
     fn=check_session_proxy_tool_fn,
     name=INJECTED_TOOL_NAME,
-    description="Opens a connection to a Google Colab browser session and unlocks notebook editing tools. Returns a boolean representing whether the connection attempt succeeded",
+    description=(
+        "Connect to Colab and unlock notebook editing tools. Optionally pass "
+        "notebook_url (https://colab.research.google.com/drive/<id>) when disconnected "
+        "to open a Drive notebook instead of a blank notebook. Returns true on connection."
+    ),
 )
 
 

@@ -30,6 +30,20 @@ Popular clients that fit these criteria include:
 
 (If you have a non-standard default package index (**Googlers**), you may also need to add `--index https://pypi.org/simple`)
 
+## Open an existing Drive notebook
+
+Call `open_colab_browser_connection` with an optional `notebook_url`:
+
+```json
+{"notebook_url": "https://colab.research.google.com/drive/NOTEBOOK_ID"}
+```
+
+Use a Colab `/drive/<id>` link on `colab.research.google.com` or `colab.google.com`.
+The browser opens the notebook on `colab.research.google.com` without the original
+query or fragment. Sign in with an account that has access. Disconnect any active
+MCP session before specifying a notebook. Without a URL, the tool reuses the
+current connection or opens a blank notebook. Local files are not uploaded.
+
 # Issues & Discussions
 
 We are using GitHub [discussions](https://github.com/googlecolab/colab-mcp/discussions) as the
